@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Past Simple: All Forms Quiz</title>
+    <style>
+        :root {
+            --primary: #4a90e2;
+            --success: #2ecc71;
+            --danger: #e74c3c;
+            --bg: #f8f9fa;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+
+        #quiz-card {
+            background: white;
+            width: 90%;
+            max-width: 450px;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 8px 30px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+
+        .timer-bar {
+            width: 100%;
+            height: 6px;
+            background: #eee;
+            border-radius: 3px;
+            margin-bottom: 20px;
+            overflow: hidden;
+        }
+
+        #progress {
+            width: 100%;
+            height: 100%;
+            background: var(--primary);
+            transition: width 0.1s linear;
+        }
+
+        .type-badge {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-weight: bold;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+        }
+
+        .pos { background: #e3f2fd; color: #1976d2; }
+        .neg { background: #fbe9e7; color: #d84315; }
+        .int { background: #f3e5f5; color: #7b1fa2; }
+
+        input[type="text"] {
+            width: 100%;
+            padding: 15px;
+            font-size: 1.2rem;
+            border: 2px solid #ddd;
+            border-radius: 10px;
+            margin: 20px 0;
+            box-sizing: border-box;
+            outline: none;
+        }
+
+        input[type="text"]:focus { border-color: var(--primary); }
+
+        #feedback {
+            height: 24px;
+            font-weight: bold;
+            margin-bottom: 15px;
+        }
+
+        button#submit-btn {
+            width: 100%;
+            padding: 15px;
+            background: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 1.1rem;
+            cursor: pointer;
+        }
+
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+
+<div id="quiz-card">
+    <div id="game-ui">
+        <div class="timer-bar"><div id="progress"></div></div>
+        <div id="type-indicator" class="type-badge">Positive (+)</div>
+        <h2 id="question-text">Loading...</h2>
+        <div id="feedback"></div>
+        <input type="text" id="answer-input" placeholder="Type your answer here..." autocomplete="off" spellcheck="false">
+        <button id="submit-btn">Submit Answer</button>
+        <p style="margin-top: 15px; color: #888; font-size: 0.8rem;">Question <span id="q-num">1</span>/20</p>
+    </div>
+
+    <div id="result-ui" class="hidden">
+        <h1>Final Score</h1>
+        <h2 id="final-score" style="font-size: 3rem; color: var(--primary);">0%</h2>
+        <p id="raw-count">0 out of 20 correct</p>
+        <button onclick="location.reload()" style="padding: 10px 20px; border-radius: 5px; border: none; background: #333; color: white; cursor: pointer;">Restart Quiz</button>
+    </div>
+</div>
+
+<script>
+    // Data covering +, -, and ? forms based on the image verbs
+    const questions = [
+        { q: "I (buy) a new phone yesterday.", a: "bought", t: "pos" },
+        { q: "They (not / go) to the party last week.", a: "did not go", a2: "didn't go", t: "neg" },
+        { q: "(you / see) that movie last night?", a: "did you see", t: "int" },
+        { q: "She (forget) her umbrella this morning.", a: "forgot", t: "pos" },
+        { q: "We (not / drink) any coffee today.", a: "did not drink", a2: "didn't drink", t: "neg" },
+        { q: "(he / write) the email yet?", a: "did he write", t: "int" },
+        { q: "I (think) about the problem for hours.", a: "thought", t: "pos" },
+        { q: "The kids (not / sleep) well last night.", a: "did not sleep", a2: "didn't sleep", t: "neg" },
+        { q: "(they / leave) the office at 5 PM?", a: "did they leave", t: "int" },
+        { q: "She (break) her favorite cup.", a: "broke", t: "pos" },
+        { q: "I (not / hear) the telephone ring.", a: "did not hear", a2: "didn't hear", t: "neg" },
+        { q: "(you / speak) to the manager?", a: "did you speak", t: "int" },
+        { q: "He (drive) all the way to Madrid.", a: "drove", t: "pos" },
+        { q: "They (not / sell) their car.", a: "did not sell", a2: "didn't sell", t: "neg" },
+        { q: "(it / fall) off the table?", a: "did it fall", t: "int" },
+        { q: "I (read) that book last summer.", a: "read", t: "pos" },
+        { q: "We (not / lose) the game.", a: "did not lose", a2: "didn't lose", t: "neg" },
+        { q: "(she / give) you the keys?", a: "did she give", t: "int" },
+        { q: "They (come) home very late.", a: "came", t: "pos" },
+        { q: "He (not / know) the correct answer.", a: "did not know", a2: "didn't know", t: "neg" }
+    ];
+
+    let currentIdx = 0;
+    let score = 0;
+    let timer;
+    let isLocked = false;
+    const TIME_LIMIT = 45;
+
+    const input = document.getElementById('answer-input');
+    const btn = document.getElementById('submit-btn');
+    const feedback = document.getElementById('feedback');
+    const progress = document.getElementById('progress');
+
+    function loadQuestion() {
+        if (currentIdx >= questions.length) return showResults();
+        
+        isLocked = false;
+        const data = questions[currentIdx];
+        
+        // Update UI
+        document.getElementById('q-num').innerText = currentIdx + 1;
+        document.getElementById('question-text').innerText = data.q;
+        const badge = document.getElementById('type-indicator');
+        badge.innerText = data.t === 'pos' ? 'Positive (+)' : data.t === 'neg' ? 'Negative (-)' : 'Question (?)';
+        badge.className = `type-badge ${data.t}`;
+        
+        input.value = '';
+        input.style.borderColor = '#ddd';
+        feedback.innerText = '';
+        input.focus();
+
+        startTimer();
+    }
+
+    function startTimer() {
+        clearInterval(timer);
+        let start = Date.now();
+        
+        timer = setInterval(() => {
+            let delta = Date.now() - start;
+            let percentage = 100 - (delta / (TIME_LIMIT * 1000) * 100);
+            progress.style.width = percentage + "%";
+            
+            if (percentage <= 0) {
+                clearInterval(timer);
+                checkAnswer(true); // Auto-fail on timeout
+            }
+        }, 100);
+    }
+
+    function checkAnswer(isTimeout = false) {
+        if (isLocked) return;
+        isLocked = true;
+        clearInterval(timer);
+
+        const userVal = input.value.trim().toLowerCase();
+        const data = questions[currentIdx];
+        const correct1 = data.a.trim().toLowerCase();
+        const correct2 = data.a2 ? data.a2.trim().toLowerCase() : null;
+
+        const isCorrect = !isTimeout && (userVal === correct1 || userVal === correct2);
+
+        if (isCorrect) {
+            score++;
+            feedback.innerText = "CORRECT!";
+            feedback.style.color = "var(--success)";
+            input.style.borderColor = "var(--success)";
+            document.body.style.backgroundColor = "#e8f5e9";
+        } else {
+            feedback.innerText = `WRONG! Answer: ${data.a2 || data.a}`;
+            feedback.style.color = "var(--danger)";
+            input.style.borderColor = "var(--danger)";
+            document.body.style.backgroundColor = "#ffebee";
+        }
+
+        setTimeout(() => {
+            document.body.style.backgroundColor = "var(--bg)";
+            currentIdx++;
+            loadQuestion();
+        }, 2000);
+    }
+
+    btn.addEventListener('click', () => checkAnswer(false));
+    input.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') checkAnswer(false);
+    });
+
+    function showResults() {
+        document.getElementById('game-ui').classList.add('hidden');
+        document.getElementById('result-ui').classList.remove('hidden');
+        const percent = Math.round((score / questions.length) * 100);
+        document.getElementById('final-score').innerText = percent + "%";
+        document.getElementById('raw-count').innerText = `${score} out of ${questions.length} correct`;
+    }
+
+    loadQuestion();
+</script>
+
+</body>
+</html>
